@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+
+# SPDX-License-Identifier: AGPL-3.0
+
+#    -----------------------------------------------------
+#    Copyright © 2024, 2025, 2026, 2027  Pellegrino Prevete
+#
+#    All rights reserved
+#    -----------------------------------------------------
+#
+#    This program is free software: you can redistribute
+#    it and/or modify it under the terms of the
+#    GNU Affero General Public License as published by
+#    the Free Software Foundation, either version 3 of
+#    the License, or (at your option) any later version.
+#
+#    This program is distributed in the hope that it
+#    will be useful, but WITHOUT ANY WARRANTY;
+#    without even the implied warranty of
+#    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+#    See the GNU Affero General Public License for
+#    more details.
+#
+#    You should have received a copy of the
+#    GNU Affero General Public License
+#    along with this program.
+#    If not, see <https://www.gnu.org/licenses/>.
+
+_bin="$(
+  dirname \
+    "$(command \
+         -v \
+         "env")")"
+_lib="$(
+  realpath \
+    "${_bin}/../lib")"
+_crash_bash="${_lib}/libcrash-bash/crash-bash"
+_sourced \
+  "${_crash_bash}" \
+  2>"/dev/null" || \
+source \
+  "${_crash_bash}"
+
+# Check all required programs
+# are available
+_requirements() {
+  _check_cmd \
+    "find" \
+    "findutils"
+}
+
+# shellcheck disable=SC2034
+_global_variables() {
+  make_date=""
+  in_files=()
+  out_file=""
+  color=""
+  quiet=""
+}
+
+_mksitemap() {
+  local \
+    _out_file="${1}" \
+    _in_files=() \
+    _hugin_executor_opts=() \
+    _pto_gen_opts=() \
+    _tmp_dir
+  shift
+  _in_files=(
+    "$@"
+  )
+  _rm_opts+=(
+    -r
+  )
+  if [[ "${quiet}" == "n" ]]; then
+    _rm_opts+=(
+      -v
+    )
+  fi
+  _tmp_dir="$(
+    mktemp \
+      -d)"
+  _pto_gen_opts+=(
+    -o
+      "${_tmp_dir}/picstitch.pto"
+  )
+  _hugin_executor_opts+=(
+    --stitching
+    --prefix="${_tmp_dir}/picstitch"
+  )
+  pto_gen \
+    "${_pt_gen_opts[@]}" \
+    "${_pics[@]}" \
+  hugin_executor \
+    "${_hugin_executor_opts[@]}" \
+    "${_tmp_dir}/picstitch.pto"
+  convert \
+    "${_tmp_dir}/picstitch.tif" \
+    "${_out_file}"
+  rm \
+    "${_rm_opts[@]}" \
+    "${_tmp_dir}"
+}
+
+# Set defaults and, if present, overrides
+# from command line option parameters
+_set_overrides() {
+  if [[ -v override_color ]]; then
+    color="${override_color}"
+  elif [[ -z "${color}" ]]; then
+    color="n"
+  fi
+  if [[ -v override_quiet ]]; then
+    quiet="${override_quiet}"
+  elif [[ -z "${quiet}" ]]; then
+    quiet="y"
+  fi
+  _set_override \
+    "make" \
+    "date" \
+    "$(_get_date_human)"
+}
+
+# Shows configuration options.
+_show_config() {
+  _msg_info "${app_name} configuration"
+  _msg_info "              Stitch date:   ${stitch_date}"
+  _msg_info "              Output file:   ${out_file}"
+  _msg_info "              Input files:   ${in_files[@]}"
+}
+
+# Show help usage, with an exit status.
+# $1: exit status number.
+_usage() {
+  local \
+    _exit_code="${1}" \
+    _usage_text
+  IFS='' \
+    read \
+      -r \
+      -d '' \
+      _usage_text << \
+        ENDUSAGETEXT || true
+
+Stitches pictures together.
+
+Usage:
+
+  ${app_name}
+    [options]
+    <out-file>
+    [in-file]
+
+  options:
+
+     -h
+     --help
+
+        This message.
+
+     -v
+     --verbose
+
+        Enable verbose output.
+
+ENDUSAGETEXT
+  _printf \
+    '%s\n' \
+    "${_usage_text}"
+  exit \
+    "${_exit_code}"
+}
+
+_globals
+_global_variables
+_requirements
+# shellcheck disable=SC2004
+# shellcheck disable=SC2034
+getopts_opts="$(
+  printf \
+    "%s" \
+    "s" \
+    "$(_crash_bash_getopts_params_get)")"
+while \
+  getopts \
+    "${getopts_opts}" \
+    arg; do
+  _crash_bash_getopts_case
+  case \
+    "${arg}" in
+    -)
+      case \
+        "${OPTARG}" in
+        *)
+          _arg="${_arg%=*}"
+          if [[ " $(_crash_bash_words_params_get) " != *" ${_arg} "* ]]; then
+            _msg=(
+              "Invalid argument '${OPTARG}'."
+            )
+            _msg_error \
+              "${_msg[*]}" \
+              0
+            _set_overrides
+            _usage \
+              1
+          fi ;;
+      esac ;;
+    *)
+      if [[ " ${getopts_opts} " != *"${arg}"* ]]; then
+        override_error="y"
+        _msg=(
+          "Invalid argument '${arg}'."
+        )
+        _msg_error \
+          "${_msg[*]}" \
+          0
+        _set_overrides
+        _usage \
+          1
+      fi ;;
+  esac
+done
+shift \
+  $((
+    OPTIND - 1 ))
+if (( $# < 1 )); then
+  _msg=(
+    "No output file given."
+  )
+  _msg_error \
+    "${_msg[*]}" \
+    0
+  _usage \
+    1
+fi
+out_file="${1}"
+if (( $# < 2 )); then
+  _msg=(
+    "No input files given."
+  )
+  _msg_error \
+    "${_msg[*]}" \
+    0
+  _set_overrides
+  _usage \
+    1
+fi
+_set_overrides
+for _file in "${_in_files[@]}"; do
+  _file_path="$(
+    realpath \
+      "${_file}")"
+  if [[ ! -e "${_file_path}" ]]; then
+    _msg=(
+      "File '${_file}' does not exist."
+    )
+    _msg_error \
+      "${_msg[*]}" \
+      1
+  fi
+done
+_show_config
+app_opts=(
+  "${out_file}"
+  "${in_files[@]}"
+)
+_mksitemap \
+  "${app_opts[@]}"
