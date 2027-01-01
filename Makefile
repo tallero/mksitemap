@@ -315,7 +315,6 @@ gh-pages:
 	git \
 	  add \
 	    "COPYING" \
-            "favicon.ico" \
 	    *".html"; \
 	git \
  	  commit \
