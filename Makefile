@@ -291,7 +291,8 @@ gh-pages:
 	  init \
 	    "build" \
 	    --initial-branch \
-	      "gh-pages" || \
+	      "gh-pages" \
+	    --object-format="sha256" || \
 	true; \
 	git \
 	  -C \
